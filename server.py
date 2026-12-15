@@ -7,17 +7,21 @@ import os
 import random
 from flask import Flask, jsonify, request, send_from_directory, Response
 from flask_cors import CORS
+from arena_protocol import (
+    ArenaProtocolError, ArenaRoundProtocol, MAX_LINE_CHARS, MAX_OUTPUT_CHARS,
+    sse_event, validate_arena_request,
+)
 
 # DeepSeek API Configuration
 DEEPSEEK_API_KEY = os.environ.get("DEEPSEEK_API_KEY", "")
-DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1"
+DEEPSEEK_BASE_URL = os.environ.get("DEEPSEEK_BASE_URL", "https://api.deepseek.com/v1")
 DEEPSEEK_MODEL = os.environ.get("DEEPSEEK_MODEL", "deepseek-chat")
 
 # OpenAI-compatible client for DeepSeek
 try:
     from openai import OpenAI
     deepseek_client = (
-        OpenAI(api_key=DEEPSEEK_API_KEY, base_url=DEEPSEEK_BASE_URL)
+        OpenAI(api_key=DEEPSEEK_API_KEY, base_url=DEEPSEEK_BASE_URL, timeout=30.0, max_retries=0)
         if DEEPSEEK_API_KEY
         else None
     )
@@ -28,6 +32,7 @@ except ImportError:
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 app = Flask(__name__, static_folder=BASE_DIR, static_url_path="")
+app.config["MAX_CONTENT_LENGTH"] = 128 * 1024
 CORS(app)
 
 # Load data
@@ -328,7 +333,9 @@ def build_arena_system_prompt():
 5. 淘汰理由要基于辩论表现，不能随意
 6. 决赛阶段（剩2个）要深度对比，最终必须选出冠军
 7. 在辩论中穿插1-2次feedback_prompt，询问用户对某个维度的看法
-8. 产品发言中要自然地引用用户画像特征（如"你这种暖黄皮..."）"""
+8. 产品发言中要自然地引用用户画像特征（如"你这种暖黄皮..."）
+9. 每次请求只输出当前一轮；最后一行必须是唯一的本轮决策，决策后不要继续输出
+10. 辩论阶段只能eliminate一位未退群选手，决赛阶段只能champion一位未退群选手；ID必须来自给定列表"""
 
 
 def build_arena_user_message(data):
@@ -364,6 +371,9 @@ def build_arena_user_message(data):
     if user_signals:
         signals_desc = "\n用户反馈信号：\n"
         for s in user_signals:
+            if s.get("type") == "dimensional":
+                signals_desc += f"- {s.get('context', '')}: {s.get('value', '')}\n"
+                continue
             action = "喜欢" if s.get("type") == "like" else "不喜欢"
             signals_desc += f"- {action} {s.get('product_id', '')}: {s.get('context', '')}\n"
 
@@ -413,18 +423,10 @@ def build_arena_user_message(data):
 @app.route("/api/arena/stream", methods=["POST"])
 def arena_stream():
     """SSE endpoint for LLM-driven debate streaming."""
-    data = request.get_json() or {}
-
-    # If DeepSeek client is not available, return fallback
-    if not deepseek_client:
-        return Response(
-            generate_fallback_debate(data),
-            mimetype="text/event-stream"
-        )
-
-    contestants = data.get("contestants", [])
-    if len(contestants) < 2:
-        return jsonify({"error": "Need at least 2 contestants"}), 400
+    try:
+        data = validate_arena_request(request.get_json(silent=True), PRODUCTS)
+    except ArenaProtocolError as exc:
+        return jsonify({"error": "invalid_arena_request", "message": str(exc)}), 400
 
     system_prompt = build_arena_system_prompt()
     user_message = build_arena_user_message(data)
@@ -435,37 +437,65 @@ def arena_stream():
     ]
 
     def generate():
+        stream = None
         try:
+            if deepseek_client is None:
+                yield sse_event({"type": "fallback", "reason": "model_unavailable"})
+                yield from generate_fallback_debate(data)
+                return
             stream = deepseek_client.chat.completions.create(
                 model=DEEPSEEK_MODEL,
                 messages=messages,
                 stream=True,
                 temperature=0.85,
-                max_tokens=2000
             )
-
+            protocol = ArenaRoundProtocol(data)
             buffer = ""
+            output_chars = 0
+            finish_reason = None
             for chunk in stream:
+                # Usage-only chunks may have no choices, and reasoning-only
+                # chunks have no public content. Neither is a debate event.
+                if not chunk.choices:
+                    continue
+                if chunk.choices[0].finish_reason is not None:
+                    finish_reason = chunk.choices[0].finish_reason
                 content = chunk.choices[0].delta.content or ""
                 if content:
+                    output_chars += len(content)
+                    if output_chars > MAX_OUTPUT_CHARS:
+                        raise ArenaProtocolError("Model output exceeded the limit")
                     buffer += content
-                    # Try to extract complete JSON lines
                     while "\n" in buffer:
                         line, buffer = buffer.split("\n", 1)
                         line = line.strip()
                         if line:
-                            yield f"data: {line}\n\n"
+                            event = protocol.consume(line)
+                            if event is not None:
+                                yield sse_event(event)
+                    if len(buffer) > MAX_LINE_CHARS:
+                        raise ArenaProtocolError("Model line exceeded the limit")
 
-            # Process remaining buffer
             if buffer.strip():
-                yield f"data: {buffer.strip()}\n\n"
-
+                event = protocol.consume(buffer.strip())
+                if event is not None:
+                    yield sse_event(event)
+            # No state-changing decision reaches the browser until the whole
+            # upstream round is validated (including its finish reason).
+            yield sse_event(protocol.finish(finish_reason))
             yield "data: [DONE]\n\n"
-
-        except Exception as e:
-            error_msg = json.dumps({"type": "error", "message": str(e)}, ensure_ascii=False)
-            yield f"data: {error_msg}\n\n"
-            yield "data: [DONE]\n\n"
+        except Exception as exc:
+            reason = "invalid_model_output" if isinstance(exc, ArenaProtocolError) else "model_error"
+            # Upstream exceptions may contain credentials or response bodies.
+            app.logger.warning("Arena round used fallback: %s (%s)", reason, type(exc).__name__)
+            yield sse_event({"type": "fallback", "reason": reason})
+            yield from generate_fallback_debate(data)
+        finally:
+            if stream is not None:
+                try:
+                    stream.close()
+                except Exception:
+                    app.logger.warning("Failed to close upstream arena stream")
 
     return Response(
         generate(),
