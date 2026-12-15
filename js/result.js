@@ -114,18 +114,22 @@ const ChovyResult = (() => {
     const list = document.getElementById('recapList');
     if (!list) return;
 
-    list.innerHTML = roundHistory.map(r => {
+    list.replaceChildren(...roundHistory.map(r => {
       const loserName = r.eliminated_name || r.eliminated_id || '';
       const detail = r.exit_line || r.answer || '';
-      return `
-        <div class="recap-row">
-          <span class="recap-round">R${r.round}</span>
-          <span class="recap-winner" style="flex:1;font-size:0.76rem;">${detail}</span>
+      const row = document.createElement('div');
+      row.className = 'recap-row';
+      row.innerHTML = `
+          <span class="recap-round"></span>
+          <span class="recap-winner" style="flex:1;font-size:0.76rem;"></span>
           <span class="recap-vs">淘汰</span>
-          <span class="recap-loser">${loserName}</span>
-        </div>
+          <span class="recap-loser"></span>
       `;
-    }).join('');
+      row.querySelector('.recap-round').textContent = `R${r.round}`;
+      row.querySelector('.recap-winner').textContent = detail;
+      row.querySelector('.recap-loser').textContent = loserName;
+      return row;
+    }));
   }
 
   // ─── Shareable Champion Card ──────────────────────────
@@ -164,7 +168,7 @@ const ChovyResult = (() => {
 
         ${quote ? `
           <div class="share-card-quote-box">
-            <div class="share-card-quote">"${quote}"</div>
+            <div class="share-card-quote"></div>
             <div class="share-card-quote-src">—— 辩论中的冠军金句</div>
           </div>
         ` : ''}
@@ -196,6 +200,10 @@ const ChovyResult = (() => {
         </div>
       </div>
     `;
+
+    if (quote) {
+      cardEl.querySelector('.share-card-quote').textContent = `"${quote}"`;
+    }
 
     // Insert before the result actions
     const actions = document.querySelector('.result-actions');
