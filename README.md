@@ -55,7 +55,19 @@ $env:DEEPSEEK_MODEL="deepseek-chat"
 |------|--------|------|
 | `DEEPSEEK_API_KEY` | 无 | DeepSeek API 密钥；未配置时自动使用本地 fallback |
 | `DEEPSEEK_MODEL` | `deepseek-chat` | 模型名，自动路由到最新可用模型 |
-| `DEEPSEEK_BASE_URL` | `https://api.deepseek.com/v1` | API 地址（代码内配置） |
+| `DEEPSEEK_BASE_URL` | `https://api.deepseek.com/v1` | OpenAI-compatible Chat Completions 地址，可通过环境变量覆盖 |
+
+也可以连接 MiniMax-M4 等 Chat Completions 兼容服务；保留原有变量名以兼容旧配置：
+
+```powershell
+$env:DEEPSEEK_BASE_URL = "http://10.219.177.125:18080/v1"
+$env:DEEPSEEK_MODEL = "MiniMax-M4"
+# PowerShell 7：不在命令历史中写入密钥。
+$env:DEEPSEEK_API_KEY = Read-Host "API key" -MaskInput
+```
+
+模型客户端每次网络操作超时为 30 秒，关闭 SDK 自动重试。请求不设置较小的
+`max_tokens`，避免推理模型在输出正文前耗尽预算；这不是全局 Token 配额限制。
 
 ### 3. 启动服务
 
@@ -138,6 +150,36 @@ data: {"type":"champion","product_id":"b001"}
 data: [DONE]
 ```
 
+服务器现在先验证输入，再选择在线模型或本地降级路径：
+
+- `contestants` 必须包含 2–4 个不重复的产品目录 ID；产品事实从服务器目录读取，
+  客户端传入的名称、价格等字段不覆盖目录。
+- `phase=debate` 需要 3–4 位未淘汰选手，`phase=finale` 恰好需要 2 位；
+  `eliminated_ids` 必须属于本局选手且不重复，`round` 为 1–3。
+- 请求体最大 128 KiB；历史最多 80 条、反馈最多 60 条，并限制各文本字段长度。
+  无效请求在流开始前返回 HTTP 400。
+- 模型的 JSONL 必须符合消息、反馈或本阶段决策的结构。未知/已淘汰选手、
+  无效反馈选项和重复决策不会发送给前端。
+- 普通对话仍逐条流式显示。淘汰/冠军决定缓冲到模型正常 `stop` 后才发布，
+  保证截断、网络异常或后续冲突事件不会提前改变比赛状态。
+- 每轮最多 64 条模型事件，单行最多 4,096 字符，公开输出总计最多 32,768 字符；
+  不读取或保存 `reasoning_content`。已关闭或取消的响应会关闭上游流。
+
+模型不可用、输出缺失/损坏/截断或请求失败时，服务器发送一个诊断事件，随后
+发送完整本地降级轮次，最后发送一次 `[DONE]`：
+
+```text
+data: {"type":"fallback","reason":"invalid_model_output"}
+```
+
+`reason` 也可能为 `model_unavailable` 或 `model_error`。现有页面忽略该诊断事件，
+继续显示后续有效消息。先前已经显示的模型对话可能保留，降级轮次补齐对话和唯一
+决策；不会先淘汰一个模型选手后又淘汰一个降级选手。响应和日志不回显上游异常正文。
+
+模型对话、反馈问题/选项、退场词和冠军引用均按纯文本渲染，不解释为 HTML。
+静态文件路由只开放 `index.html`、`css/`、`js/` 和页面需要的
+`data/ai_messages.json`；服务器源码、`.env`、虚拟环境和测试文件均返回 404。
+
 ## 技术栈
 
 | 层 | 技术 |
@@ -157,8 +199,29 @@ data: [DONE]
 |------|------|
 | DeepSeek API Key 未配置 | 使用内置 fallback 辩论逻辑 |
 | `openai` 包未安装 | 同上，控制台打印警告 |
-| API 调用失败 / 超时 | 前端自动降级到本地模拟辩论 |
+| API 调用失败 / 超时 | 服务器发送完整本地降级轮次；前端网络失败仍保留本地模拟 |
+| 模型输出无效、缺少决策或被截断 | 未发布的模型决策作废，服务器补齐有效降级轮次 |
 | 产品数据不足 | 使用内置 4 个默认美妆产品 |
+
+## 验证
+
+```bash
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+```
+
+前端渲染回归测试需要 Node.js 22（无需在线模型或启动服务器）：
+
+```bash
+npm ci
+npm test
+```
+
+测试使用 Flask test client 和模拟模型流，不连接外部模型，也不需要 API Key。
+GitHub Actions 对 push/PR 运行同样的测试，覆盖分块 JSONL、流尾决策、截断、未知
+选手、重复决策、非法输入、本地降级和取消关闭。独立的 Node/DOM 测试覆盖模型文本
+显示与反馈按钮交互，静态路由测试确认源码和配置文件不可访问。真实模型的文字质量及偏好判断
+不在这些协议测试的结论范围内。
 
 ## 设计参考
 

@@ -9,3 +9,4 @@ Thumbs.db
 .vscode/
 .claude/
 *.log
+node_modules/
