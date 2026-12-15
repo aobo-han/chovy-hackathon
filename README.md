@@ -176,6 +176,10 @@ data: {"type":"fallback","reason":"invalid_model_output"}
 继续显示后续有效消息。先前已经显示的模型对话可能保留，降级轮次补齐对话和唯一
 决策；不会先淘汰一个模型选手后又淘汰一个降级选手。响应和日志不回显上游异常正文。
 
+模型对话、反馈问题/选项、退场词和冠军引用均按纯文本渲染，不解释为 HTML。
+静态文件路由只开放 `index.html`、`css/`、`js/` 和页面需要的
+`data/ai_messages.json`；服务器源码、`.env`、虚拟环境和测试文件均返回 404。
+
 ## 技术栈
 
 | 层 | 技术 |
@@ -206,9 +210,17 @@ python -m pip install -r requirements.txt
 python -m unittest discover -s tests -v
 ```
 
+前端渲染回归测试需要 Node.js 22（无需在线模型或启动服务器）：
+
+```bash
+npm ci
+npm test
+```
+
 测试使用 Flask test client 和模拟模型流，不连接外部模型，也不需要 API Key。
 GitHub Actions 对 push/PR 运行同样的测试，覆盖分块 JSONL、流尾决策、截断、未知
-选手、重复决策、非法输入、本地降级和取消关闭。真实模型的文字质量及偏好判断
+选手、重复决策、非法输入、本地降级和取消关闭。独立的 Node/DOM 测试覆盖模型文本
+显示与反馈按钮交互，静态路由测试确认源码和配置文件不可访问。真实模型的文字质量及偏好判断
 不在这些协议测试的结论范围内。
 
 ## 设计参考

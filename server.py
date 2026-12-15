@@ -5,7 +5,7 @@ Provides /api/videos, /api/parse, /api/thinking-data, /api/battles, /api/result,
 import json
 import os
 import random
-from flask import Flask, jsonify, request, send_from_directory, Response
+from flask import Flask, jsonify, request, send_from_directory, Response, abort
 from flask_cors import CORS
 from arena_protocol import (
     ArenaProtocolError, ArenaRoundProtocol, MAX_LINE_CHARS, MAX_OUTPUT_CHARS,
@@ -31,7 +31,7 @@ except ImportError:
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-app = Flask(__name__, static_folder=BASE_DIR, static_url_path="")
+app = Flask(__name__, static_folder=None)
 app.config["MAX_CONTENT_LENGTH"] = 128 * 1024
 CORS(app)
 
@@ -54,7 +54,14 @@ def serve_index():
 
 @app.route("/<path:filename>")
 def serve_static(filename):
-    return send_from_directory(BASE_DIR, filename)
+    # Only files intentionally shipped to the browser may leave the repo root.
+    if filename == "index.html":
+        return send_from_directory(BASE_DIR, filename)
+    if filename.startswith(("css/", "js/")) and ".." not in filename.split("/"):
+        return send_from_directory(BASE_DIR, filename)
+    if filename == "data/ai_messages.json":
+        return send_from_directory(BASE_DIR, filename)
+    abort(404)
 
 
 @app.route("/api/videos", methods=["GET"])
