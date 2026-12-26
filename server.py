@@ -92,22 +92,16 @@ def get_thinking_data():
     if len(available) < 4:
         available = PRODUCTS.copy()
 
-    # Score and sort by face profile match
+    # Scores belong to this response. Other endpoints reuse the catalog records.
     if face_profile:
-        for p in available:
-            p["_match_score"] = compute_match_score(p, face_profile)
-        available.sort(key=lambda p: p["_match_score"], reverse=True)
+        scored = [
+            {**p, "match_score": compute_match_score(p, face_profile)}
+            for p in available
+        ]
+        selected = sorted(scored, key=lambda p: p["match_score"], reverse=True)[:4]
     else:
         random.shuffle(available)
-
-    selected = available[:4]
-
-    # Add match scores to response
-    for p in selected:
-        if face_profile:
-            p["match_score"] = p.pop("_match_score", 75)
-        else:
-            p["match_score"] = random.randint(70, 95)
+        selected = [{**p, "match_score": random.randint(70, 95)} for p in available[:4]]
 
     return jsonify({
         "video": video,

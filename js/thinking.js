@@ -24,8 +24,8 @@ const ChovyThinking = (() => {
   function getDefaultMessages() {
     return {
       thinking_sequence: [
-        { type: 'ai_bubble', text: '收到！我来看看这个视频讲了什么。', delay: 800 },
-        { type: 'ai_bubble', text: '正在分析视频内容...', delay: 1500 },
+        { type: 'ai_bubble', text: '收到！这次使用的是示例视频。', delay: 800 },
+        { type: 'ai_bubble', text: '正在筛选示例商品...', delay: 1500 },
         { type: 'ai_bubble', text: '找到4个候选产品，准备进入群聊！', delay: 1000 },
       ]
     };
@@ -138,7 +138,7 @@ const ChovyThinking = (() => {
         <div class="tool-platforms">
           <div class="tool-platform-chip ${isSearching ? 'searching' : 'done'}">
             <span class="chip-icon"><span class="material-icons-outlined">video_library</span></span>
-            <span>抖音</span>
+            <span>本地商品库</span>
           </div>
         </div>
       </div>
