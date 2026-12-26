@@ -421,9 +421,10 @@ const ChovyArena = (() => {
       <div class="dm-avatar"><span class="material-icons-outlined">smart_toy</span></div>
       <div class="dm-bubble-content">
         <div class="dm-name">Chovy 主持人</div>
-        <div>${text}</div>
+        <div class="dm-message"></div>
       </div>
     `;
+    el.querySelector('.dm-message').textContent = text;
     group.appendChild(el);
     scrollToBottom();
     await sleep(150);
@@ -442,9 +443,10 @@ const ChovyArena = (() => {
       <div class="product-bubble-content">
         <div class="product-name">${product.brand || ''} ${product.name || ''}</div>
         <div class="product-brand">${product.source?.platform || '抖音'} @${product.source?.author || ''}</div>
-        <div>${text}</div>
+        <div class="product-message"></div>
       </div>
     `;
+    el.querySelector('.product-message').textContent = text;
     group.appendChild(el);
     scrollToBottom();
     await sleep(150);
@@ -462,13 +464,18 @@ const ChovyArena = (() => {
     const icon = '🎯';
 
     card.innerHTML = `
-      <div class="feedback-dim-question">${icon} ${question}</div>
-      <div class="feedback-dim-options">
-        ${defaultOptions.map(opt => `
-          <button class="feedback-dim-btn" data-value="${opt}">${opt}</button>
-        `).join('')}
-      </div>
+      <div class="feedback-dim-question"></div>
+      <div class="feedback-dim-options"></div>
     `;
+    card.querySelector('.feedback-dim-question').textContent = `${icon} ${question}`;
+    const optionsEl = card.querySelector('.feedback-dim-options');
+    defaultOptions.forEach(opt => {
+      const button = document.createElement('button');
+      button.className = 'feedback-dim-btn';
+      button.dataset.value = opt;
+      button.textContent = opt;
+      optionsEl.appendChild(button);
+    });
 
     // Auto-collapse after 15 seconds
     const timeout = setTimeout(() => {

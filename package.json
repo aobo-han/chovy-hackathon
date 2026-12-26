@@ -1,0 +1,10 @@
+{
+  "name": "chovy-rendering-checks",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/test_rendering.cjs"
+  },
+  "devDependencies": {
+    "jsdom": "^26.1.0"
+  }
+}
