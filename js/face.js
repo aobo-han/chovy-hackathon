@@ -102,8 +102,8 @@ const ChovyFace = (() => {
       <div class="face-stage face-upload-stage">
         <div class="face-upload-header">
           <span class="material-icons-outlined face-upload-icon">face</span>
-          <h2 class="face-title">AI 面部分析</h2>
-          <p class="face-subtitle">上传照片，获取个性化美妆推荐</p>
+          <h2 class="face-title">面部画像演示</h2>
+          <p class="face-subtitle">照片仅供预览，画像随机生成，可跳过</p>
         </div>
 
         <div class="face-upload-area" id="faceUploadArea">
@@ -119,7 +119,7 @@ const ChovyFace = (() => {
 
         <button class="btn-primary face-confirm-btn" id="faceUploadConfirm" style="display:none">
           <span class="material-icons-outlined">arrow_forward</span>
-          开始分析
+          模拟分析
         </button>
 
         <button class="btn-secondary face-skip-btn" id="faceSkipBtn">
@@ -195,7 +195,7 @@ const ChovyFace = (() => {
           <div class="face-analysis-avatar">
             <span class="material-icons-outlined">psychology</span>
           </div>
-          <h2 class="face-title">AI 面部分析中</h2>
+          <h2 class="face-title">正在模拟面部分析</h2>
         </div>
         <div class="face-analysis-steps" id="faceAnalysisSteps">
           ${ANALYSIS_STEPS.map((step, i) => `
@@ -253,8 +253,8 @@ const ChovyFace = (() => {
       <div class="face-stage face-confirm-stage">
         <div class="face-confirm-header">
           <span class="material-icons-outlined face-confirm-icon">verified</span>
-          <h2 class="face-title">你的面部画像</h2>
-          <p class="face-subtitle">AI 推断结果，你可以微调</p>
+          <h2 class="face-title">示例画像</h2>
+          <p class="face-subtitle">按你的偏好调整以下选项</p>
         </div>
 
         <div class="face-dimensions">

@@ -2,7 +2,7 @@
   "thinking_sequence": [
     {
       "type": "ai_bubble",
-      "text": "收到！我来看看这个视频讲了什么。",
+      "text": "收到！这次使用的是示例视频。",
       "delay": 800
     },
     {
@@ -12,14 +12,14 @@
     },
     {
       "type": "tool_card",
-      "tool_name": "抖音检索",
+      "tool_name": "示例商品检索",
       "tool_icon": "travel_explore",
       "status": "searching",
       "delay": 2000
     },
     {
       "type": "ai_bubble",
-      "text": "在抖音找到了相关推荐，正在筛选最佳候选...",
+      "text": "正在从本地商品库中筛选候选产品...",
       "delay": 2000
     },
     {
